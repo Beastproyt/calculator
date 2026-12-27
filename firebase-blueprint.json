@@ -1,0 +1,128 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Public social profile directory for username search and chat presence (no PII).",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "Firebase Auth UID matching document ID." },
+        "username": { "type": "string", "description": "Unique handle (3-20 chars, alphanumeric and underscore)." },
+        "usernameLower": { "type": "string", "description": "Lowercase normalized username for case-insensitive search." },
+        "displayName": { "type": "string", "description": "Display name shown in chats." },
+        "bio": { "type": "string", "description": "Short profile bio (max 150 chars)." },
+        "avatarUrl": { "type": "string", "description": "Optional external avatar photo URL." },
+        "avatarColorIndex": { "type": "integer", "description": "Deterministic avatar gradient color index (0-7)." },
+        "online": { "type": "boolean", "description": "Whether user is currently active inside the vault." },
+        "lastSeenAt": { "type": "string", "format": "date-time", "description": "Last active server timestamp (FieldValue.serverTimestamp())." },
+        "statusNote": { "type": "string", "description": "Short Instagram-style mood note (max 60 chars)." },
+        "statusNoteUpdatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp when status note was updated." },
+        "showActivityStatus": { "type": "boolean", "description": "Privacy toggle to share active status." },
+        "showReadReceipts": { "type": "boolean", "description": "Privacy toggle to share Seen read receipts." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Immutable creation timestamp (FieldValue.serverTimestamp())." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Last update timestamp (FieldValue.serverTimestamp())." }
+      },
+      "required": ["uid", "username", "usernameLower", "displayName", "bio", "avatarColorIndex", "online", "statusNote", "showActivityStatus", "showReadReceipts", "createdAt", "updatedAt"]
+    },
+    "UsernameClaim": {
+      "title": "UsernameClaim",
+      "description": "Atomic reservation guaranteeing globally unique lowercase usernames.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp when username was reserved." }
+      },
+      "required": ["uid", "createdAt"]
+    },
+    "FriendRequest": {
+      "title": "FriendRequest",
+      "description": "Pending, accepted, or declined friend/message request between two users.",
+      "type": "object",
+      "properties": {
+        "fromUid": { "type": "string" },
+        "toUid": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "fromUsername": { "type": "string" },
+        "fromDisplayName": { "type": "string" },
+        "fromAvatarColorIndex": { "type": "integer" },
+        "toUsername": { "type": "string" },
+        "toDisplayName": { "type": "string" },
+        "toAvatarColorIndex": { "type": "integer" },
+        "status": { "type": "string", "enum": ["pending", "accepted", "declined"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["fromUid", "toUid", "memberUids", "fromUsername", "fromDisplayName", "fromAvatarColorIndex", "toUsername", "toDisplayName", "toAvatarColorIndex", "status", "createdAt", "updatedAt"]
+    },
+    "ChatThread": {
+      "title": "ChatThread",
+      "description": "Direct conversation thread metadata between two users.",
+      "type": "object",
+      "properties": {
+        "memberUids": { "type": "array" },
+        "memberNames": { "type": "object" },
+        "memberUsernames": { "type": "object" },
+        "memberColors": { "type": "object" },
+        "lastMessageText": { "type": "string" },
+        "lastMessageType": { "type": "string", "enum": ["text", "image", "system"] },
+        "lastMessageSenderUid": { "type": "string" },
+        "lastMessageAt": { "type": "string", "format": "date-time" },
+        "unreadCounts": { "type": "object" },
+        "typingUids": { "type": "array" },
+        "readBy": { "type": "object" },
+        "mutedBy": { "type": "array" },
+        "pinnedBy": { "type": "array" },
+        "blockedBy": { "type": "array" },
+        "vanishMode": { "type": "boolean" },
+        "vanishModeUpdatedBy": { "type": "string" },
+        "clearedAt": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["memberUids", "memberNames", "memberUsernames", "memberColors", "lastMessageText", "lastMessageType", "lastMessageSenderUid", "unreadCounts", "typingUids", "readBy", "mutedBy", "pinnedBy", "blockedBy", "vanishMode", "vanishModeUpdatedBy", "createdAt", "updatedAt"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Individual message inside a direct chat thread with denormalized memberUids.",
+      "type": "object",
+      "properties": {
+        "senderUid": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "text": { "type": "string" },
+        "messageType": { "type": "string", "enum": ["text", "image", "system"] },
+        "imageBase64": { "type": "string" },
+        "replyToMessageId": { "type": "string" },
+        "replyToText": { "type": "string" },
+        "replyToSenderName": { "type": "string" },
+        "reactions": { "type": "object" },
+        "edited": { "type": "boolean" },
+        "unsent": { "type": "boolean" },
+        "vanish": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["senderUid", "memberUids", "text", "messageType", "reactions", "edited", "unsent", "vanish", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{uid}": {
+      "schema": { "$ref": "UserProfile" },
+      "description": "Public chat user profiles supporting @username search."
+    },
+    "/usernames/{usernameLower}": {
+      "schema": { "$ref": "UsernameClaim" },
+      "description": "Global unique username claims."
+    },
+    "/friendRequests/{requestId}": {
+      "schema": { "$ref": "FriendRequest" },
+      "description": "Friend/message requests scoped to two memberUids."
+    },
+    "/chats/{chatId}": {
+      "schema": { "$ref": "ChatThread" },
+      "description": "Direct 1-on-1 chat threads scoped to two memberUids."
+    },
+    "/chats/{chatId}/messages/{messageId}": {
+      "schema": { "$ref": "ChatMessage" },
+      "description": "Real-time messages inside a chat thread with denormalized memberUids."
+    }
+  }
+}

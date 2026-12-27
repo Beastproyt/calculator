@@ -1,0 +1,6 @@
+{
+  "name": "MemoriHallCalc",
+  "description": "A realistic everyday calculator with a hidden PIN-unlocked private chat vault for couples featuring Google Sign-In, username search, friend requests, reactions, replies, vanish mode, photo sharing, and two switchable themes.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
