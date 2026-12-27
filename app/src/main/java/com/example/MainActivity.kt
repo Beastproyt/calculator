@@ -100,7 +100,6 @@ private fun MemoriHallCalcApp() {
     var isVaultUnlocked by remember { mutableStateOf(false) }
     var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
     var hasLoadedProfile by remember { mutableStateOf(false) }
-    var isInsideChatThread by remember { mutableStateOf(false) }
     var lastInteractionMs by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
     var isExternalFlowActive by remember { mutableStateOf(false) }
     var dismissedE2eeSetup by remember { mutableStateOf(false) }
@@ -133,7 +132,6 @@ private fun MemoriHallCalcApp() {
             currentUser = auth.currentUser
             if (auth.currentUser == null) {
                 hasLoadedProfile = false
-                isInsideChatThread = false
                 dismissedE2eeSetup = false
                 e2eeManager.clearSession()
             }
@@ -157,7 +155,6 @@ private fun MemoriHallCalcApp() {
 
     fun lockToCalculator() {
         isExternalFlowActive = false
-        isInsideChatThread = false
         showE2eeSafetyDialog = false
         forceShowE2eeSetup = false
         forceShowE2eeUnlock = false
@@ -170,12 +167,11 @@ private fun MemoriHallCalcApp() {
         isVaultUnlocked = false
     }
 
-    // Inactivity auto-lock runs ONLY after login + profile setup AND ONLY while a 1-on-1 chat screen is open.
-    // Never runs during Google Sign-In, Profile Setup, Inbox, Friend Discovery, or Settings.
+    // Hidden stealth inactivity auto-lock: runs EVERYWHERE after login + profile setup
+    // (Inbox, Friend Discovery, Settings, and all Chats). Never runs during Sign-In or first-time Setup.
     LaunchedEffect(
         isVaultUnlocked,
         hasLoadedProfile,
-        isInsideChatThread,
         settings.vaultIdleLockEnabled,
         settings.vaultIdleLockSeconds,
         isExternalFlowActive,
@@ -183,12 +179,12 @@ private fun MemoriHallCalcApp() {
         isE2eeDialogOpen
     ) {
         val timeoutSeconds = settings.vaultIdleLockSeconds
-        if (!isVaultUnlocked || !hasLoadedProfile || !isInsideChatThread || !settings.vaultIdleLockEnabled || timeoutSeconds <= 0) {
+        if (!isVaultUnlocked || !hasLoadedProfile || !settings.vaultIdleLockEnabled || timeoutSeconds <= 0) {
             return@LaunchedEffect
         }
         lastInteractionMs = SystemClock.elapsedRealtime()
         val timeoutMs = timeoutSeconds * 1000L
-        while (isVaultUnlocked && isInsideChatThread) {
+        while (isVaultUnlocked && hasLoadedProfile) {
             delay(250L)
             if (isExternalFlowActive || isUpdateFlowBusy || isE2eeDialogOpen) {
                 lastInteractionMs = SystemClock.elapsedRealtime()
@@ -292,10 +288,9 @@ private fun MemoriHallCalcApp() {
                                     onOpenE2eeSetup = { forceShowE2eeSetup = true },
                                     onOpenE2eeUnlock = { forceShowE2eeUnlock = true },
                                     onOpenE2eeSafety = { showE2eeSafetyDialog = true },
-                                    onProfileReadyChanged = { ready -> hasLoadedProfile = ready },
-                                    onChatScreenActiveChanged = { active ->
-                                        isInsideChatThread = active
-                                        if (active) recordInteraction()
+                                    onProfileReadyChanged = { ready ->
+                                        hasLoadedProfile = ready
+                                        if (ready) recordInteraction()
                                     },
                                     onUserInteraction = { recordInteraction() },
                                     onPauseIdleLock = { paused ->
@@ -305,7 +300,6 @@ private fun MemoriHallCalcApp() {
                                     onLockToCalculator = { lockToCalculator() },
                                     onSignedOut = {
                                         hasLoadedProfile = false
-                                        isInsideChatThread = false
                                         dismissedE2eeSetup = false
                                         forceShowE2eeSetup = false
                                         forceShowE2eeUnlock = false
@@ -416,7 +410,6 @@ private fun VaultAuthenticatedHost(
     onOpenE2eeUnlock: () -> Unit,
     onOpenE2eeSafety: () -> Unit,
     onProfileReadyChanged: (Boolean) -> Unit,
-    onChatScreenActiveChanged: (Boolean) -> Unit,
     onUserInteraction: () -> Unit,
     onPauseIdleLock: (Boolean) -> Unit,
     onLockToCalculator: () -> Unit,
@@ -441,9 +434,6 @@ private fun VaultAuthenticatedHost(
         }
     }
     var route by remember(currentUserId) { mutableStateOf<VaultRoute>(VaultRoute.Inbox) }
-    LaunchedEffect(route, loadedProfile?.uid) {
-        onChatScreenActiveChanged(loadedProfile != null && route is VaultRoute.Chat)
-    }
 
     when (val pState = myProfileState) {
         is UiState.Loading -> {
@@ -552,7 +542,8 @@ private fun VaultAuthenticatedHost(
                                 route = VaultRoute.Inbox
                             },
                             onLockToCalculator = onLockToCalculator,
-                            onSignedOut = onSignedOut
+                            onSignedOut = onSignedOut,
+                            onUserInteraction = onUserInteraction
                         )
                     }
                 }

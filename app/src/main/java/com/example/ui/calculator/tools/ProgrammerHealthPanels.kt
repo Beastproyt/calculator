@@ -29,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.calculator.HealthAndDateEngine
@@ -84,6 +85,7 @@ fun ProgrammerPanel(skin: CalcSkinPalette) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .heightIn(min = 48.dp)
                             .clip(RoundedCornerShape(10.dp))
                             .background(if (selected) skin.keyOperator else Color.Transparent)
                             .clickable {
@@ -106,7 +108,8 @@ fun ProgrammerPanel(skin: CalcSkinPalette) {
                             fontFamily = SpaceGroteskFamily,
                             fontWeight = FontWeight.SemiBold,
                             fontSize = if (selected) 20.sp else 14.sp,
-                            maxLines = 1
+                            maxLines = 1,
+                            overflow = TextOverflow.StartEllipsis
                         )
                     }
                 }
@@ -124,7 +127,7 @@ fun ProgrammerPanel(skin: CalcSkinPalette) {
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier
                         .weight(1f)
-                        .heightIn(min = 44.dp)
+                        .heightIn(min = 48.dp)
                         .clip(RoundedCornerShape(12.dp))
                         .clickable {
                             when (op) {
@@ -144,7 +147,8 @@ fun ProgrammerPanel(skin: CalcSkinPalette) {
                             text = op,
                             color = if (pendingOp == op) skin.keyEqualsText else skin.keyOperatorText,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 11.sp
+                            fontSize = 11.sp,
+                            maxLines = 1
                         )
                     }
                 }
@@ -275,10 +279,11 @@ fun HealthAndDatePanel(skin: CalcSkinPalette) {
                 val selected = t == tab
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = if (selected) skin.keyEquals else skin.keyFunction,
+                    color = if (selected) skin.keyEquals else skin.keySci,
+                    border = BorderStroke(1.dp, if (selected) skin.keyEqualsEnd else skin.border),
                     modifier = Modifier
                         .weight(1f)
-                        .heightIn(min = 44.dp)
+                        .heightIn(min = 48.dp)
                         .clip(RoundedCornerShape(12.dp))
                         .clickable { tab = t }
                 ) {
@@ -287,7 +292,8 @@ fun HealthAndDatePanel(skin: CalcSkinPalette) {
                             t.label,
                             color = if (selected) skin.keyEqualsText else skin.textPrimary,
                             fontWeight = FontWeight.SemiBold,
-                            fontSize = 13.sp
+                            fontSize = 13.sp,
+                            maxLines = 1
                         )
                     }
                 }

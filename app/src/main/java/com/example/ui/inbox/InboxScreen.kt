@@ -71,6 +71,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -632,7 +634,10 @@ fun InboxScreen(
             text = {
                 OutlinedTextField(
                     value = noteText,
-                    onValueChange = { noteText = it.take(60) },
+                    onValueChange = {
+                        onUserInteraction()
+                        noteText = it.take(60)
+                    },
                     placeholder = { Text("What's on your mind?") },
                     singleLine = true,
                     supportingText = { Text("${noteText.length}/60") },
@@ -643,6 +648,7 @@ fun InboxScreen(
             confirmButton = {
                 Button(
                     onClick = {
+                        onUserInteraction()
                         viewModel.updateStatusNote(noteText)
                         showNoteDialog = false
                     },
@@ -650,7 +656,10 @@ fun InboxScreen(
                 ) { Text("Save") }
             },
             dismissButton = {
-                TextButton(onClick = { showNoteDialog = false }) {
+                TextButton(onClick = {
+                    onUserInteraction()
+                    showNoteDialog = false
+                }) {
                     Text("Cancel", color = palette.textSecondary)
                 }
             }
@@ -660,7 +669,10 @@ fun InboxScreen(
     // Find Friends by @username Sheet
     if (showDiscoverySheet) {
         ModalBottomSheet(
-            onDismissRequest = { showDiscoverySheet = false },
+            onDismissRequest = {
+                onUserInteraction()
+                showDiscoverySheet = false
+            },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = palette.surface,
             contentColor = palette.textPrimary
@@ -668,6 +680,14 @@ fun InboxScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .pointerInput(Unit) {
+                        awaitPointerEventScope {
+                            while (true) {
+                                awaitPointerEvent(PointerEventPass.Initial)
+                                onUserInteraction()
+                            }
+                        }
+                    }
                     .padding(horizontal = 18.dp)
                     .padding(bottom = 28.dp)
             ) {

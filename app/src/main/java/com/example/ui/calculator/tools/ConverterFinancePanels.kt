@@ -34,6 +34,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -85,8 +86,10 @@ fun UnitConverterPanel(skin: CalcSkinPalette) {
                 val selected = cat == category
                 Surface(
                     shape = RoundedCornerShape(50),
-                    color = if (selected) skin.keyEquals else skin.keyFunction,
+                    color = if (selected) skin.keyEquals else skin.keySci,
+                    border = BorderStroke(1.dp, if (selected) skin.keyEqualsEnd else skin.border),
                     modifier = Modifier
+                        .minimumInteractiveComponentSize()
                         .heightIn(min = 42.dp)
                         .clip(RoundedCornerShape(50))
                         .clickable { category = cat }
@@ -99,7 +102,8 @@ fun UnitConverterPanel(skin: CalcSkinPalette) {
                             text = cat.label,
                             color = if (selected) skin.keyEqualsText else skin.textPrimary,
                             fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1
                         )
                     }
                 }
@@ -191,14 +195,23 @@ private fun UnitPickerButton(
     Box {
         Row(
             modifier = Modifier
-                .clip(RoundedCornerShape(10.dp))
+                .minimumInteractiveComponentSize()
+                .heightIn(min = 42.dp)
+                .clip(RoundedCornerShape(12.dp))
                 .background(skin.keyFunction)
                 .clickable { expanded = true }
-                .padding(horizontal = 12.dp, vertical = 8.dp),
+                .padding(horizontal = 14.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text("$prefix: ", color = skin.textSecondary, fontSize = 13.sp)
-            Text(selected.label, color = skin.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+            Text(
+                text = selected.label,
+                color = skin.textPrimary,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 13.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
         DropdownMenu(
             expanded = expanded,
@@ -244,19 +257,22 @@ fun FinancePanel(skin: CalcSkinPalette) {
                 val selected = t == tab
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = if (selected) skin.keyEquals else skin.keyFunction,
+                    color = if (selected) skin.keyEquals else skin.keySci,
+                    border = BorderStroke(1.dp, if (selected) skin.keyEqualsEnd else skin.border),
                     modifier = Modifier
                         .weight(1f)
-                        .heightIn(min = 44.dp)
+                        .heightIn(min = 48.dp)
                         .clip(RoundedCornerShape(12.dp))
                         .clickable { tab = t }
                 ) {
-                    Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(vertical = 10.dp)) {
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 4.dp, vertical = 10.dp)) {
                         Text(
                             text = t.label,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = if (selected) skin.keyEqualsText else skin.textPrimary
+                            color = if (selected) skin.keyEqualsText else skin.textPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
@@ -319,7 +335,7 @@ private fun GstTool(skin: CalcSkinPalette) {
                     color = if (active) skin.keyOperator else skin.keyFunction,
                     modifier = Modifier
                         .weight(1f)
-                        .heightIn(min = 42.dp)
+                        .heightIn(min = 48.dp)
                         .clip(RoundedCornerShape(10.dp))
                         .clickable { ratePct = slab }
                 ) {
@@ -342,7 +358,7 @@ private fun GstTool(skin: CalcSkinPalette) {
                     color = if (active) skin.keyEquals else skin.keyFunction,
                     modifier = Modifier
                         .weight(1f)
-                        .heightIn(min = 44.dp)
+                        .heightIn(min = 48.dp)
                         .clip(RoundedCornerShape(10.dp))
                         .clickable { isInclusive = inc }
                 ) {
@@ -351,7 +367,8 @@ private fun GstTool(skin: CalcSkinPalette) {
                             label,
                             color = if (active) skin.keyEqualsText else skin.textPrimary,
                             fontWeight = FontWeight.SemiBold,
-                            fontSize = 13.sp
+                            fontSize = 13.sp,
+                            maxLines = 1
                         )
                     }
                 }
@@ -421,7 +438,7 @@ internal fun CalcToolCard(skin: CalcSkinPalette, content: @Composable () -> Unit
     Surface(
         color = skin.displaySurface,
         shape = RoundedCornerShape(22.dp),
-        border = BorderStroke(1.dp, skin.border)
+        border = BorderStroke(1.dp, skin.displayRim)
     ) {
         Column(
             modifier = Modifier
@@ -439,7 +456,7 @@ internal fun ResultSummaryCard(skin: CalcSkinPalette, content: @Composable () ->
     Surface(
         color = skin.surface,
         shape = RoundedCornerShape(22.dp),
-        border = BorderStroke(1.dp, skin.border)
+        border = BorderStroke(1.dp, skin.displayRim)
     ) {
         Column(
             modifier = Modifier
@@ -463,14 +480,20 @@ internal fun ResultRow(label: String, value: String, skin: CalcSkinPalette, high
             text = label,
             color = skin.textSecondary,
             fontSize = if (highlight) 15.sp else 14.sp,
-            fontWeight = if (highlight) FontWeight.SemiBold else FontWeight.Normal
+            fontWeight = if (highlight) FontWeight.SemiBold else FontWeight.Normal,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false)
         )
+        Spacer(modifier = Modifier.width(12.dp))
         Text(
             text = value,
             color = if (highlight) skin.keyEquals else skin.textPrimary,
             fontSize = if (highlight) 22.sp else 16.sp,
             fontWeight = FontWeight.Bold,
-            fontFamily = SpaceGroteskFamily
+            fontFamily = SpaceGroteskFamily,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }

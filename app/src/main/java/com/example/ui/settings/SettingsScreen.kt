@@ -56,6 +56,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -109,7 +110,8 @@ fun SettingsScreen(
     onCheckForUpdates: () -> Unit,
     onBack: () -> Unit,
     onLockToCalculator: () -> Unit,
-    onSignedOut: () -> Unit
+    onSignedOut: () -> Unit,
+    onUserInteraction: () -> Unit = {}
 ) {
     val palette = LocalVaultPalette.current
     val context = LocalContext.current
@@ -329,13 +331,13 @@ fun SettingsScreen(
                                 Spacer(modifier = Modifier.width(14.dp))
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = "Chat inactivity auto-lock",
+                                        text = "Vault inactivity auto-lock",
                                         style = MaterialTheme.typography.titleMedium,
                                         color = palette.textPrimary
                                     )
                                     Text(
                                         text = if (settings.vaultIdleLockEnabled) {
-                                            "Runs only inside an open chat (${settings.vaultIdleLockSeconds}s without touch). Never during sign-in, Inbox, or Settings."
+                                            "Runs silently across Inbox, Settings, and Chats after login (${settings.vaultIdleLockSeconds}s without touch)."
                                         } else {
                                             "Off • Auto-locks only when you leave the app or tap Lock"
                                         },
@@ -550,7 +552,7 @@ fun SettingsScreen(
                     )
                     OutlinedTextField(
                         value = pin1,
-                        onValueChange = { pin1 = it.filter { c -> c.isDigit() }.take(8) },
+                        onValueChange = { onUserInteraction(); pin1 = it.filter { c -> c.isDigit() }.take(8) },
                         label = { Text("New PIN") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
                         visualTransformation = PasswordVisualTransformation(),
@@ -559,7 +561,7 @@ fun SettingsScreen(
                     )
                     OutlinedTextField(
                         value = pin2,
-                        onValueChange = { pin2 = it.filter { c -> c.isDigit() }.take(8) },
+                        onValueChange = { onUserInteraction(); pin2 = it.filter { c -> c.isDigit() }.take(8) },
                         label = { Text("Confirm PIN") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
                         visualTransformation = PasswordVisualTransformation(),
@@ -621,7 +623,8 @@ fun SettingsScreen(
                             val selected = idx == newColor
                             Box(
                                 modifier = Modifier
-                                    .size(28.dp)
+                                    .minimumInteractiveComponentSize()
+                                    .size(30.dp)
                                     .clip(CircleShape)
                                     .background(Brush.linearGradient(listOf(pair.first, pair.second)))
                                     .border(
@@ -640,21 +643,21 @@ fun SettingsScreen(
                     }
                     OutlinedTextField(
                         value = newName,
-                        onValueChange = { newName = it.take(40) },
+                        onValueChange = { onUserInteraction(); newName = it.take(40) },
                         label = { Text("Display Name") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
                     OutlinedTextField(
                         value = newUsername,
-                        onValueChange = { newUsername = it.filter { c -> c.isLetterOrDigit() || c == '_' }.take(20) },
+                        onValueChange = { onUserInteraction(); newUsername = it.filter { c -> c.isLetterOrDigit() || c == '_' }.take(20) },
                         label = { Text("Username") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
                     OutlinedTextField(
                         value = newBio,
-                        onValueChange = { newBio = it.take(150) },
+                        onValueChange = { onUserInteraction(); newBio = it.take(150) },
                         label = { Text("Bio") },
                         maxLines = 2,
                         modifier = Modifier.fillMaxWidth()
@@ -709,17 +712,18 @@ fun SettingsScreen(
             onDismissRequest = { showCustomTimerDialog = false },
             containerColor = palette.surface,
             titleContentColor = palette.textPrimary,
-            title = { Text("Custom Chat Auto-Lock Timer") },
+            title = { Text("Custom Auto-Lock Timer") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        text = "Enter seconds (3 to 300). Timer resets on every single touch inside an open chat and never runs on Login, Inbox, or Settings.",
+                        text = "Enter seconds (3 to 300). Timer runs silently across Inbox, Settings, and Chats after login and resets on every touch.",
                         style = MaterialTheme.typography.bodySmall,
                         color = palette.textSecondary
                     )
                     OutlinedTextField(
                         value = input,
                         onValueChange = { value ->
+                            onUserInteraction()
                             input = value.filter { it.isDigit() }.take(3)
                             err = null
                         },
