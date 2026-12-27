@@ -33,6 +33,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.GroupAdd
 import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.PersonSearch
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Search
@@ -96,7 +97,8 @@ fun InboxScreen(
     viewModel: InboxViewModel,
     onOpenChat: (String) -> Unit,
     onOpenSettings: () -> Unit,
-    onLockToCalculator: () -> Unit
+    onLockToCalculator: () -> Unit,
+    onUserInteraction: () -> Unit = {}
 ) {
     val palette = LocalVaultPalette.current
     val chatsState by viewModel.chatsState.collectAsStateWithLifecycle()
@@ -139,20 +141,60 @@ fun InboxScreen(
         containerColor = palette.background,
         snackbarHost = { SnackbarHost(snackbarHostState) },
         floatingActionButton = {
-            FloatingActionButton(
-                onClick = {
-                    viewModel.loadSuggestedUsers()
-                    showDiscoverySheet = true
-                },
-                containerColor = palette.primary,
-                contentColor = palette.onPrimary,
-                shape = CircleShape,
-                modifier = Modifier.testTag("inbox_new_chat_fab")
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 32.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.PersonSearch,
-                    contentDescription = "Find friends by username"
-                )
+                Surface(
+                    color = palette.primary,
+                    contentColor = palette.onPrimary,
+                    shape = RoundedCornerShape(50),
+                    shadowElevation = 6.dp,
+                    modifier = Modifier
+                        .height(52.dp)
+                        .clip(RoundedCornerShape(50))
+                        .clickable { onLockToCalculator() }
+                        .testTag("inbox_large_lock_button")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 20.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Lock,
+                            contentDescription = "Lock back to calculator",
+                            tint = Color.White,
+                            modifier = Modifier.size(22.dp)
+                        )
+                        Text(
+                            text = "Lock",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White
+                        )
+                    }
+                }
+
+                FloatingActionButton(
+                    onClick = {
+                        onUserInteraction()
+                        viewModel.loadSuggestedUsers()
+                        showDiscoverySheet = true
+                    },
+                    containerColor = palette.primary,
+                    contentColor = palette.onPrimary,
+                    shape = CircleShape,
+                    modifier = Modifier.testTag("inbox_new_chat_fab")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.PersonSearch,
+                        contentDescription = "Find friends by username"
+                    )
+                }
             }
         }
     ) { innerPadding ->
@@ -233,7 +275,10 @@ fun InboxScreen(
             // Quick inbox filter bar
             OutlinedTextField(
                 value = inboxFilterQuery,
-                onValueChange = { inboxFilterQuery = it },
+                onValueChange = {
+                    onUserInteraction()
+                    inboxFilterQuery = it
+                },
                 placeholder = { Text("Search chats or @username...", color = palette.textSecondary) },
                 leadingIcon = {
                     Icon(Icons.Rounded.Search, contentDescription = null, tint = palette.textSecondary)
@@ -613,7 +658,10 @@ fun InboxScreen(
 
                 OutlinedTextField(
                     value = discoveryState.query,
-                    onValueChange = { viewModel.onDiscoveryQueryChange(it) },
+                    onValueChange = {
+                        onUserInteraction()
+                        viewModel.onDiscoveryQueryChange(it)
+                    },
                     placeholder = { Text("Type @username...") },
                     leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
                     singleLine = true,

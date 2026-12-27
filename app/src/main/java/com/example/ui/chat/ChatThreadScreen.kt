@@ -57,6 +57,7 @@ import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Search
@@ -142,7 +143,9 @@ fun ChatThreadScreen(
     myProfile: UserProfile,
     viewModel: ChatThreadViewModel,
     onBack: () -> Unit,
-    onLockToCalculator: () -> Unit
+    onLockToCalculator: () -> Unit,
+    onUserInteraction: () -> Unit = {},
+    onPauseIdleLock: (Boolean) -> Unit = {}
 ) {
     val palette = LocalVaultPalette.current
     val context = LocalContext.current
@@ -182,6 +185,8 @@ fun ChatThreadScreen(
     val photoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
+        onPauseIdleLock(false)
+        onUserInteraction()
         if (uri != null && chat != null) {
             viewModel.sendPickedPhoto(context, chat, uri, composerText, myProfile.displayName)
             composerText = ""
@@ -370,9 +375,44 @@ fun ChatThreadScreen(
                             )
                         }
 
+                        Surface(
+                            color = palette.primary,
+                            shape = RoundedCornerShape(50),
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .clip(RoundedCornerShape(50))
+                                .clickable {
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onLockToCalculator()
+                                }
+                                .testTag("chat_instant_lock_button")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Lock,
+                                    contentDescription = "Lock to calculator",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = "Lock",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White
+                                )
+                            }
+                        }
+
                         Box {
                             IconButton(
-                                onClick = { showMenu = true },
+                                onClick = {
+                                    onUserInteraction()
+                                    showMenu = true
+                                },
                                 modifier = Modifier.testTag("chat_more_button")
                             ) {
                                 Icon(
@@ -428,7 +468,10 @@ fun ChatThreadScreen(
                     AnimatedVisibility(visible = showSearchBar) {
                         OutlinedTextField(
                             value = searchQuery,
-                            onValueChange = { searchQuery = it },
+                            onValueChange = {
+                                onUserInteraction()
+                                searchQuery = it
+                            },
                             placeholder = { Text("Search messages...", color = textSub) },
                             singleLine = true,
                             trailingIcon = {
@@ -719,6 +762,7 @@ fun ChatThreadScreen(
                     ) {
                         IconButton(
                             onClick = {
+                                onPauseIdleLock(true)
                                 photoPickerLauncher.launch(
                                     PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                                 )
@@ -755,6 +799,7 @@ fun ChatThreadScreen(
                         OutlinedTextField(
                             value = composerText,
                             onValueChange = {
+                                onUserInteraction()
                                 composerText = it.take(2000)
                                 viewModel.onComposerTextChanged(chat, composerText)
                             },

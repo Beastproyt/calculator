@@ -323,5 +323,12 @@ service cloud.firestore {
                          (request.auth.uid == existing().senderUid || existing().vanish == true);
       }
     }
+
+    // --- 6. Public Read-Only App Update Metadata ---
+    match /appConfig/latestUpdate {
+      allow get: if true;
+      allow list: if false;
+      allow create, update, delete: if false;
+    }
   }
 }

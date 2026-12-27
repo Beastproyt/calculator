@@ -30,9 +30,12 @@ import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.Calculate
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.LockClock
 import androidx.compose.material.icons.rounded.LockReset
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Security
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Vibration
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material3.AlertDialog
@@ -96,6 +99,8 @@ fun SettingsScreen(
     settings: VaultSettingsState,
     repository: ChatRepository,
     preferences: AppPreferences,
+    currentVersionName: String,
+    onCheckForUpdates: () -> Unit,
     onBack: () -> Unit,
     onLockToCalculator: () -> Unit,
     onSignedOut: () -> Unit
@@ -275,6 +280,81 @@ fun SettingsScreen(
                             onClick = onLockToCalculator
                         )
                         HorizontalDivider(color = palette.border, modifier = Modifier.padding(horizontal = 16.dp))
+                        // Inactivity Auto-Lock Selector (5s default)
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    Icons.Rounded.LockClock,
+                                    contentDescription = null,
+                                    tint = palette.primary,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                                Spacer(modifier = Modifier.width(14.dp))
+                                Column {
+                                    Text(
+                                        text = "Inactivity auto-lock",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = palette.textPrimary
+                                    )
+                                    Text(
+                                        text = if (settings.vaultIdleLockSeconds > 0) {
+                                            "Auto-locks back to calculator after ${settings.vaultIdleLockSeconds}s without touch, scroll, or typing"
+                                        } else {
+                                            "Inactivity timer is turned off"
+                                        },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = palette.textSecondary
+                                    )
+                                }
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                AppPreferences.IDLE_LOCK_OPTIONS.forEach { sec ->
+                                    val selected = settings.vaultIdleLockSeconds == sec
+                                    val label = if (sec == 0) "Off" else "${sec}s"
+                                    Surface(
+                                        color = if (selected) palette.primary else palette.surfaceElevated,
+                                        shape = RoundedCornerShape(12.dp),
+                                        border = BorderStroke(
+                                            1.dp,
+                                            if (selected) palette.primary else palette.border
+                                        ),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(48.dp)
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .clickable {
+                                                scope.launch { preferences.setVaultIdleLockSeconds(sec) }
+                                            }
+                                            .testTag("idle_lock_option_$label")
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Text(
+                                                text = label,
+                                                style = MaterialTheme.typography.labelLarge,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = if (selected) Color.White else palette.textPrimary
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        HorizontalDivider(color = palette.border, modifier = Modifier.padding(horizontal = 16.dp))
+                        SettingsActionRow(
+                            icon = Icons.Rounded.SystemUpdate,
+                            title = "Check for Updates",
+                            subtitle = "Installed version: v$currentVersionName • In-app update",
+                            onClick = onCheckForUpdates
+                        )
+                        HorizontalDivider(color = palette.border, modifier = Modifier.padding(horizontal = 16.dp))
                         SettingsToggleRow(
                             icon = Icons.Rounded.Visibility,
                             title = "Show activity status",
@@ -343,8 +423,9 @@ fun SettingsScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(52.dp)
+                        .testTag("settings_large_lock_button")
                 ) {
-                    Icon(Icons.Rounded.Calculate, contentDescription = null, modifier = Modifier.size(20.dp))
+                    Icon(Icons.Rounded.Lock, contentDescription = null, modifier = Modifier.size(20.dp))
                     Spacer(modifier = Modifier.width(8.dp))
                     Text("Lock Back to Calculator Now", style = MaterialTheme.typography.titleMedium)
                 }

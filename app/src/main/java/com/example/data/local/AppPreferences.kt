@@ -5,6 +5,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.ui.theme.VaultThemeMode
@@ -30,7 +31,8 @@ data class VaultSettingsState(
     val pinHash: String? = null,
     val themeMode: VaultThemeMode = VaultThemeMode.MIDNIGHT_VELVET,
     val calcSkinMode: CalcSkinMode = CalcSkinMode.OBSIDIAN_SLATE,
-    val calcHapticsEnabled: Boolean = true
+    val calcHapticsEnabled: Boolean = true,
+    val vaultIdleLockSeconds: Int = 5
 )
 
 class AppPreferences(private val context: Context) {
@@ -40,6 +42,7 @@ class AppPreferences(private val context: Context) {
     private val themeModeKey = stringPreferencesKey("vault_theme_mode")
     private val calcSkinKey = stringPreferencesKey("calc_skin_mode")
     private val calcHapticsKey = booleanPreferencesKey("calc_haptics")
+    private val idleLockSecondsKey = intPreferencesKey("vault_idle_lock_seconds")
 
     val settingsFlow: Flow<VaultSettingsState> = context.appDataStore.data.map { prefs ->
         VaultSettingsState(
@@ -47,7 +50,8 @@ class AppPreferences(private val context: Context) {
             pinHash = prefs[pinHashKey],
             themeMode = VaultThemeMode.fromKey(prefs[themeModeKey]),
             calcSkinMode = CalcSkinMode.fromKey(prefs[calcSkinKey]),
-            calcHapticsEnabled = prefs[calcHapticsKey] ?: true
+            calcHapticsEnabled = prefs[calcHapticsKey] ?: true,
+            vaultIdleLockSeconds = prefs[idleLockSecondsKey] ?: DEFAULT_IDLE_LOCK_SECONDS
         )
     }
 
@@ -85,8 +89,17 @@ class AppPreferences(private val context: Context) {
         }
     }
 
+    suspend fun setVaultIdleLockSeconds(seconds: Int) {
+        val allowed = if (seconds in IDLE_LOCK_OPTIONS) seconds else DEFAULT_IDLE_LOCK_SECONDS
+        context.appDataStore.edit { prefs ->
+            prefs[idleLockSecondsKey] = allowed
+        }
+    }
+
     companion object {
         const val DEFAULT_SETUP_PIN = "38120"
+        const val DEFAULT_IDLE_LOCK_SECONDS = 5
+        val IDLE_LOCK_OPTIONS = listOf(5, 10, 30, 0)
 
         fun verifyPinFast(candidate: String, storedHash: String?): Boolean {
             val cleaned = candidate.trim()

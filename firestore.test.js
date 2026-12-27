@@ -357,3 +357,35 @@ test("Direct chat thread, messages, reactions, edit, unsend, and vanish deletion
     bobDb.collection("chats").doc(chatId).collection("messages").doc("msg_1").delete()
   );
 });
+
+test("App update metadata is single-doc read-only and cannot be modified by clients", async () => {
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await ctx.firestore().collection("appConfig").doc("latestUpdate").set({
+      versionCode: 3,
+      versionName: "1.2",
+      apkUrl: "https://github.com/example/repo/releases/download/v1.2/app-debug.apk",
+      releaseNotes: "Speed polish and bug fixes",
+      forceUpdate: false,
+    });
+  });
+
+  const unauth = testEnv.unauthenticatedContext().firestore();
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+
+  // Launch-time update check works before sign-in
+  await assertSucceeds(unauth.collection("appConfig").doc("latestUpdate").get());
+  await assertSucceeds(aliceDb.collection("appConfig").doc("latestUpdate").get());
+
+  // Listing appConfig or reading other docs denied
+  await assertFails(unauth.collection("appConfig").get());
+  await assertFails(aliceDb.collection("appConfig").doc("secretConfig").get());
+
+  // All client writes denied
+  await assertFails(
+    aliceDb.collection("appConfig").doc("latestUpdate").update({
+      versionCode: 99,
+      apkUrl: "https://evil.example/app.apk",
+    })
+  );
+  await assertFails(unauth.collection("appConfig").doc("latestUpdate").delete());
+});
