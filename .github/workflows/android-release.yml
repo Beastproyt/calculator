@@ -82,6 +82,21 @@ jobs:
           echo "Keystore verified OK!"
           ls -lh debug.keystore
 
+      - name: Restore google-services.json for Firebase & Google Sign-In
+        env:
+          GOOGLE_SERVICES_SECRET: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -n "$GOOGLE_SERVICES_SECRET" ]; then
+            echo "Using GOOGLE_SERVICES_JSON from GitHub Secrets"
+            printf '%s\n' "$GOOGLE_SERVICES_SECRET" > app/google-services.json
+          elif [ -s app/google-services.json ]; then
+            echo "Using repository app/google-services.json"
+          else
+            echo "::error::Missing app/google-services.json! Add GOOGLE_SERVICES_JSON in GitHub Settings -> Secrets and variables -> Actions."
+            exit 1
+          fi
+          python3 -c "import json; d=json.load(open('app/google-services.json')); assert d.get('client'), 'No client entry'; print('google-services.json verified OK!')"
+
       - name: Build signed APK
         run: |
           sed -i 's/\r$//' gradlew
