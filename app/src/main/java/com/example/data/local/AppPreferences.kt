@@ -32,6 +32,7 @@ data class VaultSettingsState(
     val themeMode: VaultThemeMode = VaultThemeMode.MIDNIGHT_VELVET,
     val calcSkinMode: CalcSkinMode = CalcSkinMode.OBSIDIAN_SLATE,
     val calcHapticsEnabled: Boolean = true,
+    val vaultIdleLockEnabled: Boolean = true,
     val vaultIdleLockSeconds: Int = 5
 )
 
@@ -42,16 +43,21 @@ class AppPreferences(private val context: Context) {
     private val themeModeKey = stringPreferencesKey("vault_theme_mode")
     private val calcSkinKey = stringPreferencesKey("calc_skin_mode")
     private val calcHapticsKey = booleanPreferencesKey("calc_haptics")
+    private val idleLockEnabledKey = booleanPreferencesKey("vault_idle_lock_enabled")
     private val idleLockSecondsKey = intPreferencesKey("vault_idle_lock_seconds")
 
     val settingsFlow: Flow<VaultSettingsState> = context.appDataStore.data.map { prefs ->
+        val rawSec = prefs[idleLockSecondsKey] ?: DEFAULT_IDLE_LOCK_SECONDS
+        val enabled = prefs[idleLockEnabledKey] ?: (rawSec > 0)
+        val clampedSec = if (rawSec in 3..300) rawSec else DEFAULT_IDLE_LOCK_SECONDS
         VaultSettingsState(
             hasCustomPin = prefs[hasCustomPinKey] ?: false,
             pinHash = prefs[pinHashKey],
             themeMode = VaultThemeMode.fromKey(prefs[themeModeKey]),
             calcSkinMode = CalcSkinMode.fromKey(prefs[calcSkinKey]),
             calcHapticsEnabled = prefs[calcHapticsKey] ?: true,
-            vaultIdleLockSeconds = prefs[idleLockSecondsKey] ?: DEFAULT_IDLE_LOCK_SECONDS
+            vaultIdleLockEnabled = enabled,
+            vaultIdleLockSeconds = clampedSec
         )
     }
 
@@ -89,17 +95,24 @@ class AppPreferences(private val context: Context) {
         }
     }
 
-    suspend fun setVaultIdleLockSeconds(seconds: Int) {
-        val allowed = if (seconds in IDLE_LOCK_OPTIONS) seconds else DEFAULT_IDLE_LOCK_SECONDS
+    suspend fun setVaultIdleLockEnabled(enabled: Boolean) {
         context.appDataStore.edit { prefs ->
-            prefs[idleLockSecondsKey] = allowed
+            prefs[idleLockEnabledKey] = enabled
+        }
+    }
+
+    suspend fun setVaultIdleLockSeconds(seconds: Int) {
+        val clamped = seconds.coerceIn(3, 300)
+        context.appDataStore.edit { prefs ->
+            prefs[idleLockSecondsKey] = clamped
+            prefs[idleLockEnabledKey] = true
         }
     }
 
     companion object {
         const val DEFAULT_SETUP_PIN = "38120"
         const val DEFAULT_IDLE_LOCK_SECONDS = 5
-        val IDLE_LOCK_OPTIONS = listOf(5, 10, 30, 0)
+        val IDLE_LOCK_PRESETS = listOf(5, 10, 15, 30, 60)
 
         fun verifyPinFast(candidate: String, storedHash: String?): Boolean {
             val cleaned = candidate.trim()

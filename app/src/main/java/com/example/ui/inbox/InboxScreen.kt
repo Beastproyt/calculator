@@ -78,6 +78,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.data.crypto.E2eeManager
+import com.example.data.crypto.E2eeVaultState
 import com.example.data.model.ChatThread
 import com.example.data.model.FriendRequest
 import com.example.data.model.UiState
@@ -95,6 +97,7 @@ fun InboxScreen(
     currentUserId: String,
     myProfile: UserProfile,
     viewModel: InboxViewModel,
+    e2eeManager: E2eeManager? = null,
     onOpenChat: (String) -> Unit,
     onOpenSettings: () -> Unit,
     onLockToCalculator: () -> Unit,
@@ -121,6 +124,19 @@ fun InboxScreen(
 
     val chats = (chatsState as? UiState.Success)?.data.orEmpty()
     val allRequests = (requestsState as? UiState.Success)?.data.orEmpty()
+    val e2eeState = e2eeManager?.state?.collectAsStateWithLifecycle()?.value
+    var keyCacheTick by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(chats, e2eeState) {
+        if (e2eeManager != null && e2eeState is E2eeVaultState.Ready) {
+            chats.forEach { chat ->
+                val otherUid = chat.otherUid(currentUserId)
+                e2eeManager.fetchPartnerPublicKey(otherUid)
+            }
+            keyCacheTick++
+        }
+    }
+
     val incomingPending = remember(allRequests, currentUserId) {
         allRequests.filter { it.toUid == currentUserId && it.status == "pending" }
     }
@@ -463,9 +479,21 @@ fun InboxScreen(
                                     key = { it.id },
                                     contentType = { "chat_row" }
                                 ) { chat ->
+                                    val previewText = remember(chat.id, chat.lastMessageText, keyCacheTick, e2eeState) {
+                                        if (e2eeManager != null) {
+                                            e2eeManager.decryptTextForDisplay(
+                                                chatId = chat.id,
+                                                partnerUid = chat.otherUid(currentUserId),
+                                                rawText = chat.lastMessageText
+                                            )
+                                        } else {
+                                            chat.lastMessageText
+                                        }
+                                    }
                                     ChatRowItem(
                                         chat = chat,
                                         myUid = currentUserId,
+                                        decryptedPreview = previewText,
                                         onClick = { onOpenChat(chat.id) }
                                     )
                                 }
@@ -899,6 +927,7 @@ private fun InboxTabPill(
 private fun ChatRowItem(
     chat: ChatThread,
     myUid: String,
+    decryptedPreview: String = chat.lastMessageText,
     onClick: () -> Unit
 ) {
     val palette = LocalVaultPalette.current
@@ -984,7 +1013,7 @@ private fun ChatRowItem(
                     }
                     val prefix = if (chat.lastMessageSenderUid == myUid && chat.lastMessageType != "system") "You: " else ""
                     Text(
-                        text = "$prefix${chat.lastMessageText.ifBlank { "Say hi!" }}",
+                        text = "$prefix${decryptedPreview.ifBlank { "Say hi!" }}",
                         style = MaterialTheme.typography.bodySmall,
                         fontWeight = if (unread > 0) FontWeight.SemiBold else FontWeight.Normal,
                         color = if (unread > 0) palette.textPrimary else palette.textSecondary,

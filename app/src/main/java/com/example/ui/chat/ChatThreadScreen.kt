@@ -62,6 +62,7 @@ import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SentimentSatisfiedAlt
+import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -125,6 +126,7 @@ import com.example.ui.components.UserAvatar
 import com.example.ui.components.VaultErrorBanner
 import com.example.ui.components.formatLastSeen
 import com.example.ui.components.formatMessageClock
+import com.example.ui.crypto.E2eeSafetyDialog
 import com.example.ui.theme.LocalVaultPalette
 import com.example.ui.theme.VanishAccent
 import com.example.ui.theme.VanishBackground
@@ -159,6 +161,8 @@ fun ChatThreadScreen(
     val editingMessage by viewModel.editingMessage.collectAsStateWithLifecycle()
     val isSendingPhoto by viewModel.isSendingPhoto.collectAsStateWithLifecycle()
     val feedback by viewModel.feedbackMessage.collectAsStateWithLifecycle()
+    val isE2eeReady by viewModel.isE2eeReadyForSend.collectAsStateWithLifecycle()
+    val safetyFingerprint by viewModel.safetyFingerprint.collectAsStateWithLifecycle()
 
     val chat = (chatState as? UiState.Success)?.data
     val allMessages = (messagesState as? UiState.Success)?.data.orEmpty()
@@ -175,6 +179,7 @@ fun ChatThreadScreen(
     var showSearchBar by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
     var showEmojiStrip by remember { mutableStateOf(false) }
+    var showSafetyDialog by remember { mutableStateOf(false) }
     var selectedMessage by remember { mutableStateOf<ChatMessage?>(null) }
     var lightboxBitmap by remember { mutableStateOf<ImageBitmap?>(null) }
     var showHeartBurstForId by remember { mutableStateOf<String?>(null) }
@@ -317,14 +322,35 @@ fun ChatThreadScreen(
 
                         Spacer(modifier = Modifier.width(10.dp))
 
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = otherName,
-                                style = MaterialTheme.typography.titleMedium,
-                                color = textMain,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clickable {
+                                    onUserInteraction()
+                                    showSafetyDialog = true
+                                }
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Text(
+                                    text = otherName,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = textMain,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false)
+                                )
+                                if (isE2eeReady) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.VerifiedUser,
+                                        contentDescription = "End-to-end encrypted",
+                                        tint = palette.online,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                }
+                            }
                             Text(
                                 text = when {
                                     isOtherTyping -> "typing..."
@@ -753,6 +779,26 @@ fun ChatThreadScreen(
                             .fillMaxWidth()
                             .padding(horizontal = 18.dp, vertical = 16.dp)
                     )
+                } else if (!isE2eeReady && chat != null) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Lock,
+                            contentDescription = null,
+                            tint = palette.primary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = "Waiting for @${chat.otherUsername(currentUserId).ifBlank { otherName }} to update app & set up encryption before sending messages.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = textSub
+                        )
+                    }
                 } else {
                     Row(
                         modifier = Modifier
@@ -934,6 +980,15 @@ fun ChatThreadScreen(
                 }
             }
         }
+    }
+
+    if (showSafetyDialog) {
+        E2eeSafetyDialog(
+            partnerName = otherName,
+            safetyCode = safetyFingerprint,
+            onRotatePassphrase = null,
+            onDismiss = { showSafetyDialog = false }
+        )
     }
 
     // Full-screen photo lightbox viewer

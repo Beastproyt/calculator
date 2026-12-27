@@ -596,7 +596,10 @@ class ChatRepository(private val db: FirebaseFirestore) {
         text: String,
         imageBase64: String? = null,
         replyTo: ChatMessage? = null,
-        replySenderName: String? = null
+        replySenderName: String? = null,
+        replyToTextOverride: String? = null,
+        encrypted: Boolean = false,
+        encryptedPreview: String? = null
     ): Result<Unit> {
         val chatId = chat.id
         var path = "chats/$chatId/messages"
@@ -604,13 +607,19 @@ class ChatRepository(private val db: FirebaseFirestore) {
             val uid = requireUserId()
             val otherUid = chat.otherUid(uid)
             val isImage = !imageBase64.isNullOrBlank()
-            val cleanedText = text.trim().take(2000)
+            val maxTextLen = if (encrypted) 4000 else 2000
+            val cleanedText = text.trim().take(maxTextLen)
             if (!isImage && cleanedText.isEmpty()) {
                 return Result.failure(IllegalArgumentException("Message cannot be empty."))
             }
 
             val msgRef = db.collection("chats").document(chatId).collection("messages").document()
             path = msgRef.path
+            val resolvedReplyText = replyToTextOverride ?: replyTo?.let {
+                if (it.unsent) "Message unsent"
+                else if (it.messageType == "image" && it.text.isBlank()) "Photo"
+                else it.text.take(140)
+            }
             val payload = mutableMapOf<String, Any?>(
                 "senderUid" to uid,
                 "memberUids" to chat.memberUids,
@@ -618,12 +627,9 @@ class ChatRepository(private val db: FirebaseFirestore) {
                 "messageType" to if (isImage) "image" else "text",
                 "imageBase64" to imageBase64,
                 "replyToMessageId" to replyTo?.id,
-                "replyToText" to replyTo?.let {
-                    if (it.unsent) "Message unsent"
-                    else if (it.messageType == "image" && it.text.isBlank()) "Photo"
-                    else it.text.take(140)
-                },
+                "replyToText" to resolvedReplyText?.take(if (encrypted) 600 else 160),
                 "replyToSenderName" to replySenderName?.take(40),
+                "encrypted" to encrypted,
                 "reactions" to emptyMap<String, String>(),
                 "edited" to false,
                 "unsent" to false,
@@ -634,7 +640,7 @@ class ChatRepository(private val db: FirebaseFirestore) {
 
             msgRef.set(payload).await()
 
-            val preview = when {
+            val preview = encryptedPreview?.take(600) ?: when {
                 chat.vanishMode -> "Vanish message"
                 isImage && cleanedText.isBlank() -> "Sent a photo"
                 isImage -> "Photo: $cleanedText"
@@ -666,8 +672,13 @@ class ChatRepository(private val db: FirebaseFirestore) {
         }
     }
 
-    suspend fun editMessage(chatId: String, messageId: String, newText: String): Result<Unit> {
-        val cleaned = newText.trim().take(2000)
+    suspend fun editMessage(
+        chatId: String,
+        messageId: String,
+        newText: String,
+        encrypted: Boolean = false
+    ): Result<Unit> {
+        val cleaned = newText.trim().take(if (encrypted) 4000 else 2000)
         if (cleaned.isEmpty()) return Result.failure(IllegalArgumentException("Message cannot be empty."))
         val path = "chats/$chatId/messages/$messageId"
         return try {
@@ -676,6 +687,7 @@ class ChatRepository(private val db: FirebaseFirestore) {
                 .update(
                     mapOf(
                         "text" to cleaned,
+                        "encrypted" to encrypted,
                         "edited" to true,
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
@@ -698,6 +710,7 @@ class ChatRepository(private val db: FirebaseFirestore) {
                     mapOf(
                         "text" to "",
                         "imageBase64" to null,
+                        "encrypted" to false,
                         "unsent" to true,
                         "updatedAt" to FieldValue.serverTimestamp()
                     )

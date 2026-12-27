@@ -30,6 +30,7 @@ import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.Calculate
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.EnhancedEncryption
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockClock
 import androidx.compose.material.icons.rounded.LockReset
@@ -74,6 +75,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
+import com.example.data.crypto.E2eeVaultState
 import com.example.data.firebase.ChatRepository
 import com.example.data.firebase.friendlyFirestoreMessage
 import com.example.data.firebase.performSignOut
@@ -100,6 +102,10 @@ fun SettingsScreen(
     repository: ChatRepository,
     preferences: AppPreferences,
     currentVersionName: String,
+    e2eeState: E2eeVaultState,
+    onOpenE2eeSetup: () -> Unit,
+    onOpenE2eeUnlock: () -> Unit,
+    onOpenE2eeSafety: () -> Unit,
     onCheckForUpdates: () -> Unit,
     onBack: () -> Unit,
     onLockToCalculator: () -> Unit,
@@ -113,6 +119,7 @@ fun SettingsScreen(
 
     var showEditProfileDialog by remember { mutableStateOf(false) }
     var showChangePinDialog by remember { mutableStateOf(false) }
+    var showCustomTimerDialog by remember { mutableStateOf(false) }
 
     Scaffold(
         modifier = Modifier
@@ -280,14 +287,39 @@ fun SettingsScreen(
                             onClick = onLockToCalculator
                         )
                         HorizontalDivider(color = palette.border, modifier = Modifier.padding(horizontal = 16.dp))
-                        // Inactivity Auto-Lock Selector (5s default)
+                        // End-to-End Encryption & Cloud Backup status
+                        val e2eeSubtitle = when (e2eeState) {
+                            is E2eeVaultState.Ready -> "Active • Messages, replies, previews & photos encrypted"
+                            is E2eeVaultState.NeedsUnlock -> "Backup found • Tap to unlock with your passphrase"
+                            is E2eeVaultState.NeedsSetup -> "Tap to set up your secret Backup Passphrase"
+                            is E2eeVaultState.Loading -> "Checking encryption keys..."
+                            is E2eeVaultState.Error -> e2eeState.message
+                            E2eeVaultState.Idle -> "Tap to verify encryption status"
+                        }
+                        SettingsActionRow(
+                            icon = Icons.Rounded.EnhancedEncryption,
+                            title = "End-to-End Encryption",
+                            subtitle = e2eeSubtitle,
+                            onClick = {
+                                when (e2eeState) {
+                                    is E2eeVaultState.Ready -> onOpenE2eeSafety()
+                                    is E2eeVaultState.NeedsUnlock -> onOpenE2eeUnlock()
+                                    else -> onOpenE2eeSetup()
+                                }
+                            }
+                        )
+                        HorizontalDivider(color = palette.border, modifier = Modifier.padding(horizontal = 16.dp))
+                        // Chat-Only Customizable Inactivity Auto-Lock (On/Off + Presets + Custom seconds)
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 16.dp, vertical = 12.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
                                 Icon(
                                     Icons.Rounded.LockClock,
                                     contentDescription = null,
@@ -295,55 +327,92 @@ fun SettingsScreen(
                                     modifier = Modifier.size(22.dp)
                                 )
                                 Spacer(modifier = Modifier.width(14.dp))
-                                Column {
+                                Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = "Inactivity auto-lock",
+                                        text = "Chat inactivity auto-lock",
                                         style = MaterialTheme.typography.titleMedium,
                                         color = palette.textPrimary
                                     )
                                     Text(
-                                        text = if (settings.vaultIdleLockSeconds > 0) {
-                                            "Auto-locks back to calculator after ${settings.vaultIdleLockSeconds}s without touch, scroll, or typing"
+                                        text = if (settings.vaultIdleLockEnabled) {
+                                            "Runs only inside an open chat (${settings.vaultIdleLockSeconds}s without touch). Never during sign-in, Inbox, or Settings."
                                         } else {
-                                            "Inactivity timer is turned off"
+                                            "Off • Auto-locks only when you leave the app or tap Lock"
                                         },
                                         style = MaterialTheme.typography.bodySmall,
                                         color = palette.textSecondary
                                     )
                                 }
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Switch(
+                                    checked = settings.vaultIdleLockEnabled,
+                                    onCheckedChange = { enabled ->
+                                        scope.launch { preferences.setVaultIdleLockEnabled(enabled) }
+                                    },
+                                    colors = SwitchDefaults.colors(
+                                        checkedThumbColor = Color.White,
+                                        checkedTrackColor = palette.primary
+                                    ),
+                                    modifier = Modifier.testTag("idle_lock_switch")
+                                )
                             }
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                AppPreferences.IDLE_LOCK_OPTIONS.forEach { sec ->
-                                    val selected = settings.vaultIdleLockSeconds == sec
-                                    val label = if (sec == 0) "Off" else "${sec}s"
-                                    Surface(
-                                        color = if (selected) palette.primary else palette.surfaceElevated,
-                                        shape = RoundedCornerShape(12.dp),
-                                        border = BorderStroke(
-                                            1.dp,
-                                            if (selected) palette.primary else palette.border
-                                        ),
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .height(48.dp)
-                                            .clip(RoundedCornerShape(12.dp))
-                                            .clickable {
-                                                scope.launch { preferences.setVaultIdleLockSeconds(sec) }
+                            if (settings.vaultIdleLockEnabled) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    AppPreferences.IDLE_LOCK_PRESETS.forEach { sec ->
+                                        val selected = settings.vaultIdleLockSeconds == sec
+                                        val label = "${sec}s"
+                                        Surface(
+                                            color = if (selected) palette.primary else palette.surfaceElevated,
+                                            shape = RoundedCornerShape(12.dp),
+                                            border = BorderStroke(
+                                                1.dp,
+                                                if (selected) palette.primary else palette.border
+                                            ),
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .height(48.dp)
+                                                .clip(RoundedCornerShape(12.dp))
+                                                .clickable {
+                                                    scope.launch { preferences.setVaultIdleLockSeconds(sec) }
+                                                }
+                                                .testTag("idle_lock_option_$label")
+                                        ) {
+                                            Box(contentAlignment = Alignment.Center) {
+                                                Text(
+                                                    text = label,
+                                                    style = MaterialTheme.typography.labelLarge,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = if (selected) Color.White else palette.textPrimary
+                                                )
                                             }
-                                            .testTag("idle_lock_option_$label")
-                                    ) {
-                                        Box(contentAlignment = Alignment.Center) {
-                                            Text(
-                                                text = label,
-                                                style = MaterialTheme.typography.labelLarge,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = if (selected) Color.White else palette.textPrimary
-                                            )
                                         }
                                     }
+                                }
+                                val isCustom = settings.vaultIdleLockSeconds !in AppPreferences.IDLE_LOCK_PRESETS
+                                OutlinedButton(
+                                    onClick = { showCustomTimerDialog = true },
+                                    border = BorderStroke(
+                                        1.dp,
+                                        if (isCustom) palette.primary else palette.border
+                                    ),
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(48.dp)
+                                        .testTag("idle_lock_custom_button")
+                                ) {
+                                    Text(
+                                        text = if (isCustom) {
+                                            "Custom Timer: ${settings.vaultIdleLockSeconds}s (Tap to change)"
+                                        } else {
+                                            "Set Custom Time (3–300 seconds)"
+                                        },
+                                        color = if (isCustom) palette.primary else palette.textPrimary,
+                                        style = MaterialTheme.typography.labelLarge
+                                    )
                                 }
                             }
                         }
@@ -625,6 +694,67 @@ fun SettingsScreen(
             },
             dismissButton = {
                 TextButton(enabled = !saving, onClick = { showEditProfileDialog = false }) {
+                    Text("Cancel", color = palette.textSecondary)
+                }
+            }
+        )
+    }
+
+    // Custom Chat Auto-Lock Timer Dialog
+    if (showCustomTimerDialog) {
+        var input by remember { mutableStateOf(settings.vaultIdleLockSeconds.toString()) }
+        var err by remember { mutableStateOf<String?>(null) }
+
+        AlertDialog(
+            onDismissRequest = { showCustomTimerDialog = false },
+            containerColor = palette.surface,
+            titleContentColor = palette.textPrimary,
+            title = { Text("Custom Chat Auto-Lock Timer") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "Enter seconds (3 to 300). Timer resets on every single touch inside an open chat and never runs on Login, Inbox, or Settings.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = palette.textSecondary
+                    )
+                    OutlinedTextField(
+                        value = input,
+                        onValueChange = { value ->
+                            input = value.filter { it.isDigit() }.take(3)
+                            err = null
+                        },
+                        label = { Text("Seconds (3–300)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("idle_lock_custom_input")
+                    )
+                    err?.let {
+                        Text(it, color = palette.error, style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val parsed = input.toIntOrNull()
+                        if (parsed == null || parsed !in 3..300) {
+                            err = "Please enter a number between 3 and 300 seconds."
+                        } else {
+                            scope.launch {
+                                preferences.setVaultIdleLockSeconds(parsed)
+                                showCustomTimerDialog = false
+                                snackbarHostState.showSnackbar("Chat auto-lock set to ${parsed}s")
+                            }
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = palette.primary),
+                    modifier = Modifier.testTag("idle_lock_custom_save")
+                ) { Text("Save Timer") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCustomTimerDialog = false }) {
                     Text("Cancel", color = palette.textSecondary)
                 }
             }

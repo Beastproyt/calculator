@@ -53,6 +53,18 @@ service cloud.firestore {
              (!('statusNoteUpdatedAt' in data) || data.statusNoteUpdatedAt == null || isTimestampValid(data.statusNoteUpdatedAt)) &&
              data.showActivityStatus is bool &&
              data.showReadReceipts is bool &&
+             (!('e2eePublicKey' in data) || data.e2eePublicKey == null || (data.e2eePublicKey is string && data.e2eePublicKey.size() <= 500)) &&
+             isTimestampValid(data.createdAt) &&
+             isTimestampValid(data.updatedAt);
+    }
+
+    function isValidUserKeyBackup(data, uid) {
+      return data.uid is string && data.uid == uid &&
+             data.encryptedPrivateKey is string && data.encryptedPrivateKey.size() >= 32 && data.encryptedPrivateKey.size() <= 2000 &&
+             data.salt is string && data.salt.size() >= 16 && data.salt.size() <= 128 &&
+             data.iv is string && data.iv.size() >= 12 && data.iv.size() <= 64 &&
+             data.iterations is int && data.iterations >= 100000 && data.iterations <= 600000 &&
+             data.keyVersion is int && data.keyVersion == 1 &&
              isTimestampValid(data.createdAt) &&
              isTimestampValid(data.updatedAt);
     }
@@ -86,7 +98,7 @@ service cloud.firestore {
              data.memberNames is map && data.memberNames.size() <= 2 &&
              data.memberUsernames is map && data.memberUsernames.size() <= 2 &&
              data.memberColors is map && data.memberColors.size() <= 2 &&
-             data.lastMessageText is string && data.lastMessageText.size() <= 200 &&
+             data.lastMessageText is string && data.lastMessageText.size() <= 600 &&
              data.lastMessageType in ['text', 'image', 'system'] &&
              data.lastMessageSenderUid is string && data.lastMessageSenderUid.size() <= 128 &&
              (!('lastMessageAt' in data) || data.lastMessageAt == null || isTimestampValid(data.lastMessageAt)) &&
@@ -107,12 +119,13 @@ service cloud.firestore {
       return data.senderUid is string && data.senderUid.size() >= 1 && data.senderUid.size() <= 128 &&
              data.memberUids is list && data.memberUids.size() == 2 &&
              data.memberUids[0] is string && data.memberUids[1] is string &&
-             data.text is string && data.text.size() <= 2000 &&
+             data.text is string && data.text.size() <= 4000 &&
              data.messageType in ['text', 'image', 'system'] &&
-             (!('imageBase64' in data) || data.imageBase64 == null || (data.imageBase64 is string && data.imageBase64.size() <= 240000)) &&
+             (!('imageBase64' in data) || data.imageBase64 == null || (data.imageBase64 is string && data.imageBase64.size() <= 340000)) &&
              (!('replyToMessageId' in data) || data.replyToMessageId == null || (data.replyToMessageId is string && data.replyToMessageId.size() <= 128)) &&
-             (!('replyToText' in data) || data.replyToText == null || (data.replyToText is string && data.replyToText.size() <= 160)) &&
+             (!('replyToText' in data) || data.replyToText == null || (data.replyToText is string && data.replyToText.size() <= 600)) &&
              (!('replyToSenderName' in data) || data.replyToSenderName == null || (data.replyToSenderName is string && data.replyToSenderName.size() <= 40)) &&
+             (!('encrypted' in data) || data.encrypted is bool) &&
              data.reactions is map && data.reactions.size() <= 2 &&
              data.edited is bool &&
              data.unsent is bool &&
@@ -139,7 +152,7 @@ service cloud.firestore {
                          'uid', 'username', 'usernameLower', 'displayName', 'bio',
                          'avatarUrl', 'avatarColorIndex', 'online', 'lastSeenAt',
                          'statusNote', 'statusNoteUpdatedAt', 'showActivityStatus',
-                         'showReadReceipts', 'createdAt', 'updatedAt'
+                         'showReadReceipts', 'e2eePublicKey', 'createdAt', 'updatedAt'
                        ]) &&
                        isValidUserProfile(incoming(), uid);
 
@@ -153,7 +166,39 @@ service cloud.firestore {
                          'username', 'usernameLower', 'displayName', 'bio',
                          'avatarUrl', 'avatarColorIndex', 'online', 'lastSeenAt',
                          'statusNote', 'statusNoteUpdatedAt', 'showActivityStatus',
-                         'showReadReceipts', 'updatedAt'
+                         'showReadReceipts', 'e2eePublicKey', 'updatedAt'
+                       ]);
+
+      allow delete: if isSignedIn() && isValidId(uid) && request.auth.uid == uid;
+    }
+
+    // --- 1b. Owner-Only Encrypted Private Key Backup (zero-knowledge blob) ---
+    match /userKeys/{uid} {
+      allow get: if isSignedIn() && isValidId(uid) && request.auth.uid == uid;
+      allow list: if false;
+
+      allow create: if isSignedIn() &&
+                       isValidId(uid) &&
+                       request.auth.uid == uid &&
+                       incoming().keys().hasAll([
+                         'uid', 'encryptedPrivateKey', 'salt', 'iv',
+                         'iterations', 'keyVersion', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'uid', 'encryptedPrivateKey', 'salt', 'iv',
+                         'iterations', 'keyVersion', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidUserKeyBackup(incoming(), uid);
+
+      allow update: if isSignedIn() &&
+                       isValidId(uid) &&
+                       request.auth.uid == uid &&
+                       isValidUserKeyBackup(incoming(), uid) &&
+                       incoming().uid == existing().uid &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'encryptedPrivateKey', 'salt', 'iv',
+                         'iterations', 'keyVersion', 'updatedAt'
                        ]);
 
       allow delete: if isSignedIn() && isValidId(uid) && request.auth.uid == uid;
@@ -180,7 +225,8 @@ service cloud.firestore {
 
     // --- 3. Friend / Message Requests ---
     match /friendRequests/{requestId} {
-      allow get: if isSignedIn() && isValidId(requestId) && request.auth.uid in existing().memberUids;
+      // Allow checking existence of a deterministic request ID before create; existing docs strictly scoped to members
+      allow get: if isSignedIn() && isValidId(requestId) && (resource == null || request.auth.uid in existing().memberUids);
       allow list: if isSignedIn() && request.auth.uid in existing().memberUids;
 
       allow create: if isSignedIn() &&
@@ -222,7 +268,8 @@ service cloud.firestore {
 
     // --- 4. Direct Chat Threads ---
     match /chats/{chatId} {
-      allow get: if isSignedIn() && isValidId(chatId) && request.auth.uid in existing().memberUids;
+      // Allow checking existence of a deterministic chat ID before create; existing docs strictly scoped to members
+      allow get: if isSignedIn() && isValidId(chatId) && (resource == null || request.auth.uid in existing().memberUids);
       allow list: if isSignedIn() && request.auth.uid in existing().memberUids;
 
       allow create: if isSignedIn() &&
@@ -288,7 +335,7 @@ service cloud.firestore {
                          incoming().keys().hasOnly([
                            'senderUid', 'memberUids', 'text', 'messageType',
                            'imageBase64', 'replyToMessageId', 'replyToText',
-                           'replyToSenderName', 'reactions', 'edited', 'unsent',
+                           'replyToSenderName', 'encrypted', 'reactions', 'edited', 'unsent',
                            'vanish', 'createdAt', 'updatedAt'
                          ]) &&
                          isValidChatMessage(incoming()) &&
@@ -310,7 +357,7 @@ service cloud.firestore {
                            // Sender edit/unsend/react
                            (request.auth.uid == existing().senderUid &&
                             incoming().diff(existing()).affectedKeys().hasOnly([
-                              'text', 'edited', 'unsent', 'imageBase64', 'reactions', 'updatedAt'
+                              'text', 'edited', 'unsent', 'imageBase64', 'encrypted', 'reactions', 'updatedAt'
                             ])) ||
                            // Either participant react
                            incoming().diff(existing()).affectedKeys().hasOnly(['reactions', 'updatedAt'])

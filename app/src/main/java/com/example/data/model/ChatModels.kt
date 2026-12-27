@@ -29,6 +29,7 @@ data class UserProfile(
     val statusNoteUpdatedAt: Timestamp? = null,
     val showActivityStatus: Boolean = true,
     val showReadReceipts: Boolean = true,
+    val e2eePublicKey: String? = null,
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
@@ -94,6 +95,7 @@ data class ChatMessage(
     val replyToMessageId: String? = null,
     val replyToText: String? = null,
     val replyToSenderName: String? = null,
+    val encrypted: Boolean = false,
     val reactions: Map<String, String> = emptyMap(),
     val edited: Boolean = false,
     val unsent: Boolean = false,

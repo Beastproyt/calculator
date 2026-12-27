@@ -36,6 +36,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.example.data.crypto.E2eeManager
+import com.example.data.crypto.E2eeVaultState
 import com.example.data.firebase.ChatRepository
 import com.example.data.local.AppPreferences
 import com.example.data.local.VaultSettingsState
@@ -47,6 +49,9 @@ import com.example.ui.calculator.CalculatorScreen
 import com.example.ui.calculator.CalculatorViewModel
 import com.example.ui.chat.ChatThreadScreen
 import com.example.ui.chat.ChatThreadViewModel
+import com.example.ui.crypto.E2eeSafetyDialog
+import com.example.ui.crypto.E2eeSetupDialog
+import com.example.ui.crypto.E2eeUnlockDialog
 import com.example.ui.inbox.InboxScreen
 import com.example.ui.inbox.InboxViewModel
 import com.example.ui.onboarding.ProfileSetupScreen
@@ -85,21 +90,34 @@ private fun MemoriHallCalcApp() {
     val preferences = remember(context) { AppPreferences(context.applicationContext) }
     val repository = remember(context) { ChatRepository(context.applicationContext) }
     val updateManager = remember(context) { AppUpdateManager(context.applicationContext) }
+    val e2eeManager = remember(context) { E2eeManager(context.applicationContext) }
     val settings by preferences.settingsFlow.collectAsStateWithLifecycle(
         initialValue = VaultSettingsState()
     )
     val updateState by updateManager.state.collectAsStateWithLifecycle()
+    val e2eeState by e2eeManager.state.collectAsStateWithLifecycle()
 
     var isVaultUnlocked by remember { mutableStateOf(false) }
     var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
     var hasLoadedProfile by remember { mutableStateOf(false) }
+    var isInsideChatThread by remember { mutableStateOf(false) }
     var lastInteractionMs by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
     var isExternalFlowActive by remember { mutableStateOf(false) }
+    var dismissedE2eeSetup by remember { mutableStateOf(false) }
+    var forceShowE2eeSetup by remember { mutableStateOf(false) }
+    var forceShowE2eeUnlock by remember { mutableStateOf(false) }
+    var showE2eeSafetyDialog by remember { mutableStateOf(false) }
 
     val isUpdateFlowBusy = updateState is AppUpdateState.Downloading ||
         updateState is AppUpdateState.NeedsInstallPermission ||
         updateState is AppUpdateState.ReadyToInstall ||
         updateState is AppUpdateState.Available
+
+    val isE2eeDialogOpen = forceShowE2eeSetup ||
+        forceShowE2eeUnlock ||
+        showE2eeSafetyDialog ||
+        (hasLoadedProfile && e2eeState is E2eeVaultState.NeedsUnlock) ||
+        (hasLoadedProfile && e2eeState is E2eeVaultState.NeedsSetup && !dismissedE2eeSetup)
 
     fun recordInteraction() {
         lastInteractionMs = SystemClock.elapsedRealtime()
@@ -115,6 +133,9 @@ private fun MemoriHallCalcApp() {
             currentUser = auth.currentUser
             if (auth.currentUser == null) {
                 hasLoadedProfile = false
+                isInsideChatThread = false
+                dismissedE2eeSetup = false
+                e2eeManager.clearSession()
             }
         }
         Firebase.auth.addAuthStateListener(listener)
@@ -136,6 +157,10 @@ private fun MemoriHallCalcApp() {
 
     fun lockToCalculator() {
         isExternalFlowActive = false
+        isInsideChatThread = false
+        showE2eeSafetyDialog = false
+        forceShowE2eeSetup = false
+        forceShowE2eeUnlock = false
         if (currentUser != null && hasLoadedProfile) {
             scope.launch {
                 repository.updatePresence(false)
@@ -145,15 +170,27 @@ private fun MemoriHallCalcApp() {
         isVaultUnlocked = false
     }
 
-    // 5-second (or configured) inactivity auto-lock while inside unlocked vault
-    LaunchedEffect(isVaultUnlocked, settings.vaultIdleLockSeconds, isExternalFlowActive, isUpdateFlowBusy) {
+    // Inactivity auto-lock runs ONLY after login + profile setup AND ONLY while a 1-on-1 chat screen is open.
+    // Never runs during Google Sign-In, Profile Setup, Inbox, Friend Discovery, or Settings.
+    LaunchedEffect(
+        isVaultUnlocked,
+        hasLoadedProfile,
+        isInsideChatThread,
+        settings.vaultIdleLockEnabled,
+        settings.vaultIdleLockSeconds,
+        isExternalFlowActive,
+        isUpdateFlowBusy,
+        isE2eeDialogOpen
+    ) {
         val timeoutSeconds = settings.vaultIdleLockSeconds
-        if (!isVaultUnlocked || timeoutSeconds <= 0) return@LaunchedEffect
+        if (!isVaultUnlocked || !hasLoadedProfile || !isInsideChatThread || !settings.vaultIdleLockEnabled || timeoutSeconds <= 0) {
+            return@LaunchedEffect
+        }
         lastInteractionMs = SystemClock.elapsedRealtime()
         val timeoutMs = timeoutSeconds * 1000L
-        while (isVaultUnlocked) {
+        while (isVaultUnlocked && isInsideChatThread) {
             delay(250L)
-            if (isExternalFlowActive || isUpdateFlowBusy) {
+            if (isExternalFlowActive || isUpdateFlowBusy || isE2eeDialogOpen) {
                 lastInteractionMs = SystemClock.elapsedRealtime()
             } else if (SystemClock.elapsedRealtime() - lastInteractionMs >= timeoutMs) {
                 lockToCalculator()
@@ -246,11 +283,20 @@ private fun MemoriHallCalcApp() {
                                     settings = settings,
                                     repository = repository,
                                     preferences = preferences,
+                                    e2eeManager = e2eeManager,
+                                    e2eeState = e2eeState,
                                     currentVersionName = updateManager.currentVersionName,
                                     onCheckForUpdates = {
                                         scope.launch { updateManager.checkForUpdates(silent = false) }
                                     },
+                                    onOpenE2eeSetup = { forceShowE2eeSetup = true },
+                                    onOpenE2eeUnlock = { forceShowE2eeUnlock = true },
+                                    onOpenE2eeSafety = { showE2eeSafetyDialog = true },
                                     onProfileReadyChanged = { ready -> hasLoadedProfile = ready },
+                                    onChatScreenActiveChanged = { active ->
+                                        isInsideChatThread = active
+                                        if (active) recordInteraction()
+                                    },
                                     onUserInteraction = { recordInteraction() },
                                     onPauseIdleLock = { paused ->
                                         isExternalFlowActive = paused
@@ -259,6 +305,12 @@ private fun MemoriHallCalcApp() {
                                     onLockToCalculator = { lockToCalculator() },
                                     onSignedOut = {
                                         hasLoadedProfile = false
+                                        isInsideChatThread = false
+                                        dismissedE2eeSetup = false
+                                        forceShowE2eeSetup = false
+                                        forceShowE2eeUnlock = false
+                                        showE2eeSafetyDialog = false
+                                        e2eeManager.clearSession()
                                         currentUser = null
                                         isVaultUnlocked = false
                                     }
@@ -295,6 +347,56 @@ private fun MemoriHallCalcApp() {
                 },
                 onDismiss = { updateManager.dismiss() }
             )
+
+            // E2EE Setup, Reinstall Backup Restore, and Safety Fingerprint Dialogs
+            val activeUid = currentUser?.uid
+            if (isVaultUnlocked && hasLoadedProfile && activeUid != null) {
+                val shouldShowSetup = forceShowE2eeSetup ||
+                    (e2eeState is E2eeVaultState.NeedsSetup && !dismissedE2eeSetup)
+                val shouldShowUnlock = forceShowE2eeUnlock ||
+                    (e2eeState is E2eeVaultState.NeedsUnlock)
+
+                if (shouldShowUnlock) {
+                    E2eeUnlockDialog(
+                        onUnlock = { passphrase ->
+                            e2eeManager.unlockWithPassphrase(activeUid, passphrase).onSuccess {
+                                forceShowE2eeUnlock = false
+                                recordInteraction()
+                            }
+                        },
+                        onLockToCalculator = { lockToCalculator() }
+                    )
+                } else if (shouldShowSetup) {
+                    E2eeSetupDialog(
+                        onSetup = { passphrase ->
+                            e2eeManager.setupNewEncryption(activeUid, passphrase).onSuccess {
+                                forceShowE2eeSetup = false
+                                dismissedE2eeSetup = true
+                                recordInteraction()
+                            }
+                        },
+                        onDismissLater = {
+                            forceShowE2eeSetup = false
+                            dismissedE2eeSetup = true
+                            recordInteraction()
+                        }
+                    )
+                }
+
+                if (showE2eeSafetyDialog) {
+                    E2eeSafetyDialog(
+                        partnerName = null,
+                        safetyCode = null,
+                        onRotatePassphrase = { newPass ->
+                            e2eeManager.rotateBackupPassphrase(activeUid, newPass)
+                        },
+                        onDismiss = {
+                            showE2eeSafetyDialog = false
+                            recordInteraction()
+                        }
+                    )
+                }
+            }
         }
     }
 }
@@ -306,9 +408,15 @@ private fun VaultAuthenticatedHost(
     settings: VaultSettingsState,
     repository: ChatRepository,
     preferences: AppPreferences,
+    e2eeManager: E2eeManager,
+    e2eeState: E2eeVaultState,
     currentVersionName: String,
     onCheckForUpdates: () -> Unit,
+    onOpenE2eeSetup: () -> Unit,
+    onOpenE2eeUnlock: () -> Unit,
+    onOpenE2eeSafety: () -> Unit,
     onProfileReadyChanged: (Boolean) -> Unit,
+    onChatScreenActiveChanged: (Boolean) -> Unit,
     onUserInteraction: () -> Unit,
     onPauseIdleLock: (Boolean) -> Unit,
     onLockToCalculator: () -> Unit,
@@ -329,9 +437,13 @@ private fun VaultAuthenticatedHost(
         onProfileReadyChanged(ready)
         if (ready) {
             inboxViewModel.setOnlinePresence(true)
+            e2eeManager.initializeForUser(currentUserId)
         }
     }
     var route by remember(currentUserId) { mutableStateOf<VaultRoute>(VaultRoute.Inbox) }
+    LaunchedEffect(route, loadedProfile?.uid) {
+        onChatScreenActiveChanged(loadedProfile != null && route is VaultRoute.Chat)
+    }
 
     when (val pState = myProfileState) {
         is UiState.Loading -> {
@@ -379,6 +491,7 @@ private fun VaultAuthenticatedHost(
                             currentUserId = currentUserId,
                             myProfile = profile,
                             viewModel = inboxViewModel,
+                            e2eeManager = e2eeManager,
                             onOpenChat = { chatId ->
                                 onUserInteraction()
                                 route = VaultRoute.Chat(chatId)
@@ -401,7 +514,8 @@ private fun VaultAuthenticatedHost(
                                     ChatThreadViewModel(
                                         chatId = currentRoute.chatId,
                                         currentUserId = currentUserId,
-                                        repository = repository
+                                        repository = repository,
+                                        e2eeManager = e2eeManager
                                     )
                                 }
                             }
@@ -428,6 +542,10 @@ private fun VaultAuthenticatedHost(
                             repository = repository,
                             preferences = preferences,
                             currentVersionName = currentVersionName,
+                            e2eeState = e2eeState,
+                            onOpenE2eeSetup = onOpenE2eeSetup,
+                            onOpenE2eeUnlock = onOpenE2eeUnlock,
+                            onOpenE2eeSafety = onOpenE2eeSafety,
                             onCheckForUpdates = onCheckForUpdates,
                             onBack = {
                                 onUserInteraction()

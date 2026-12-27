@@ -389,3 +389,38 @@ test("App update metadata is single-doc read-only and cannot be modified by clie
   );
   await assertFails(unauth.collection("appConfig").doc("latestUpdate").delete());
 });
+
+test("Non-existent deterministic friendRequest/chat get allowed and userKeys strictly owner-only", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const ts = pastDate(2000);
+
+  // Checking existence before creating deterministic IDs must succeed
+  await assertSucceeds(aliceDb.collection("friendRequests").doc(`${ALICE_UID}_${BOB_UID}`).get());
+  await assertSucceeds(aliceDb.collection("chats").doc(makeChatId(ALICE_UID, BOB_UID)).get());
+
+  // Alice backs up her encrypted private key blob
+  await assertSucceeds(
+    aliceDb.collection("userKeys").doc(ALICE_UID).set({
+      uid: ALICE_UID,
+      encryptedPrivateKey: "QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVowMTIzNDU2Nzg5",
+      salt: "QUJDREVGR0hJSktMTU5PUA==",
+      iv: "QUJDREVGR0hJSktM",
+      iterations: 120000,
+      keyVersion: 1,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // Alice can read her own backup; Bob cannot read, list, or overwrite Alice's backup
+  await assertSucceeds(aliceDb.collection("userKeys").doc(ALICE_UID).get());
+  await assertFails(bobDb.collection("userKeys").doc(ALICE_UID).get());
+  await assertFails(bobDb.collection("userKeys").get());
+  await assertFails(
+    bobDb.collection("userKeys").doc(ALICE_UID).update({
+      encryptedPrivateKey: "VEFNUEVSRURfS0VZX0RBVEFfWFlaMTIzNDU2Nzg5MDEyMzQ=",
+      updatedAt: pastDate(500),
+    })
+  );
+});
